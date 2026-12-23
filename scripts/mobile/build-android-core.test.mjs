@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { endGroup } from "../lib/end-group.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = "scripts/mobile/build-android-core.sh";
@@ -96,7 +95,6 @@ function sandbox(t, { script } = {}) {
     build(label, { holdAt = "" } = {}) {
       const child = spawn(join(checkout, SCRIPT), ["--host-only"], {
         cwd: checkout,
-        detached: true,
         stdio: ["ignore", "pipe", "pipe"],
         env: {
           ...hostEnv,
@@ -132,7 +130,17 @@ function sandbox(t, { script } = {}) {
     },
   };
   t.after(async () => {
-    for (const { child } of builds) await endGroup(child);
+    for (const { label } of builds) box.release(label);
+    for (const { child, exited } of builds) {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      await exited;
+    }
+    for (const { label } of builds) {
+      for (const step of ["tree", "rustc", "run"]) {
+        const pid = box.stepPid(label, step);
+        if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+      }
+    }
     rmSync(work, { recursive: true, force: true });
   });
   return box;

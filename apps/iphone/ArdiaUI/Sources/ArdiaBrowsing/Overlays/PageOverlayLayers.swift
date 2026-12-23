@@ -52,6 +52,21 @@ struct SummaryLayer: View {
   }
 }
 
+struct LoginOfferPill: ViewModifier {
+  let tab: WebTab
+  let bottomPadding: CGFloat
+
+  func body(content: Content) -> some View {
+    content.overlay(alignment: .bottom) {
+      if let offer = tab.state.loginOffer {
+        PasswordFillPill(offer: offer, fill: { tab.fill($0) }, dismiss: { tab.dismissLoginOffer() })
+          .padding(.bottom, bottomPadding)
+          .transition(.opacity)
+      }
+    }
+  }
+}
+
 struct PageHandoff: ViewModifier {
   let page: PageState
   let tabID: String

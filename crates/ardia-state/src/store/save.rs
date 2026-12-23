@@ -1,11 +1,5 @@
 use super::*;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum SessionSaved {
-    Written,
-    Unchanged,
-}
-
 pub(super) fn save_dirty(
     dir: &DataDir,
     files: &mut SessionFiles,
@@ -20,7 +14,7 @@ pub(super) fn save_dirty(
     let mut downloads_written = None;
     let mut pin_backup = PinBackupOutcome::None;
     let mut pin_backup_failed = false;
-    let mut session_saved = None;
+    let mut session_written = false;
     let mut note = |ok: Result<(), String>, flag: &mut bool| {
         if let Err(e) = ok {
             *flag = true;
@@ -40,11 +34,7 @@ pub(super) fn save_dirty(
                 let json = state.session_json();
                 match files.write_session(&json, now) {
                     Ok(wrote) => {
-                        session_saved = Some(if wrote {
-                            SessionSaved::Written
-                        } else {
-                            SessionSaved::Unchanged
-                        });
+                        session_written = wrote;
                         if !unchanged {
                             pin_guard.commit(Arc::clone(state));
                             pin_guard.saved_revision = revision;
@@ -112,6 +102,6 @@ pub(super) fn save_dirty(
         downloads_written,
         pin_backup,
         pin_backup_failed,
-        session_saved,
+        session_written,
     }
 }

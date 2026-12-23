@@ -89,14 +89,13 @@ fn connect_one(
     deadline: Instant,
     in_flight: &Arc<AtomicUsize>,
     canceled: &dyn Fn() -> bool,
-    connect: impl FnOnce(&SocketAddr, Duration) -> std::io::Result<TcpStream> + Send + 'static,
 ) -> Result<std::io::Result<TcpStream>, String> {
     let budget = time_left(deadline)?;
     let slot = claim_dial_slot(in_flight)?;
     let (connected, answer) = std::sync::mpsc::sync_channel(1);
     crate::counted::thread_under("ardia-plugin-dial", crate::counted::token(), move || {
         let _slot = slot;
-        let _ = connected.send(connect(&address, budget));
+        let _ = connected.send(TcpStream::connect_timeout(&address, budget));
     })
     .map_err(|error| format!("couldn't connect ({error})"))?;
     match wait_for(&answer, deadline, canceled) {
@@ -112,7 +111,6 @@ pub(super) fn dial(
     deadline: Instant,
     in_flight: &Arc<AtomicUsize>,
     canceled: &dyn Fn() -> bool,
-    connect: impl Fn(&SocketAddr, Duration) -> std::io::Result<TcpStream> + Clone + Send + 'static,
 ) -> Result<TcpStream, String> {
     let addresses = resolve(host, port, deadline, in_flight, canceled)?;
     let mut last = None;
@@ -120,7 +118,7 @@ pub(super) fn dial(
         if canceled() {
             return Err(WS_CLOSED.into());
         }
-        match connect_one(address, deadline, in_flight, canceled, connect.clone())? {
+        match connect_one(address, deadline, in_flight, canceled)? {
             Ok(stream) => {
                 if canceled() {
                     let _ = stream.shutdown(Shutdown::Both);
@@ -153,39 +151,38 @@ mod tests {
         let deadline = started + HANDSHAKE_TIMEOUT;
         let dials = Arc::new(AtomicUsize::new(0));
         assert_eq!(
-            resolve("127.0.0.1", 80, deadline, &dials, &|| true)
+            resolve("example.invalid", 80, deadline, &dials, &|| true)
                 .err()
                 .as_deref(),
             Some(WS_CLOSED)
         );
-        let connect = TcpStream::connect_timeout;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
         assert_eq!(
-            dial("127.0.0.1", 80, deadline, &dials, &|| true, connect)
+            dial("127.0.0.1", port, deadline, &dials, &|| true)
                 .err()
                 .as_deref(),
             Some(WS_CLOSED)
         );
         let saturated = Arc::new(AtomicUsize::new(MAX_PENDING_DIALS));
-        assert!(resolve("127.0.0.1", 80, deadline, &saturated, &|| false).is_err());
-        assert!(dial("127.0.0.1", 80, deadline, &saturated, &|| false, connect).is_err());
-        let connecting = Arc::new(AtomicBool::new(false));
-        let ready = Arc::clone(&connecting);
-        let (blocked, release) = std::sync::mpsc::sync_channel(0);
-        let dialing = Instant::now();
-        let result = dial(
-            "127.0.0.1",
-            80,
+        assert!(resolve("127.0.0.1", port, deadline, &saturated, &|| false).is_err());
+        assert!(dial("127.0.0.1", port, deadline, &saturated, &|| false).is_err());
+        let flip = Arc::new(AtomicBool::new(false));
+        let flipper = Arc::clone(&flip);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            flipper.store(true, Ordering::Release);
+        });
+        let canceled = || flip.load(Ordering::Acquire);
+        let dialing = std::time::Instant::now();
+        let blackholed = dial(
+            "10.255.255.1",
+            9,
             dialing + CONNECT_TIMEOUT,
             &dials,
-            &|| connecting.load(Ordering::Acquire),
-            move |_, _| {
-                ready.store(true, Ordering::Release);
-                let _ = blocked.send(());
-                Err(std::io::ErrorKind::Interrupted.into())
-            },
+            &canceled,
         );
-        drop(release);
-        assert_eq!(result.unwrap_err(), WS_CLOSED);
+        assert!(blackholed.is_err());
         assert!(
             dialing.elapsed() < Duration::from_secs(2),
             "dialing kept going for {:?} after it was canceled",

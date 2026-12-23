@@ -132,7 +132,6 @@ impl Store {
     ) -> StoreResult<(TabsOutcome, bool)> {
         let changed = force_changed || !delta.is_empty() || opened.is_some() || spaces.is_some();
         self.persist(&delta)?;
-        self.forget_fetched(&delta);
         let revision = if changed {
             self.revision
                 .fetch_add(1, Ordering::AcqRel)
@@ -166,12 +165,30 @@ impl Store {
         outcome
     }
 
-    pub(crate) fn archived_from_db(&self, id: &str) -> StoreResult<Option<Tab>> {
+    fn archived_from_db(&self, id: &str) -> StoreResult<Option<Tab>> {
         self.db.writer().flush()?;
         self.db.read(|conn| rows::archived_tab(conn, id))
     }
 
     pub fn apply(&self, action: TabAction, now: i64) -> StoreResult<TabsOutcome> {
+        let restoring = match &action {
+            TabAction::RestoreArchived { id } => {
+                check_id(id)?;
+                let cached = self
+                    .tabs
+                    .read()
+                    .archive
+                    .iter()
+                    .flatten()
+                    .find(|t| &t.id == id)
+                    .cloned();
+                match cached {
+                    Some(tab) => Some(tab),
+                    None => self.archived_from_db(id)?,
+                }
+            }
+            _ => None,
+        };
         let (outcome, changed) = {
             let mut data = self.tabs.write();
             let space_before = data.spaces.current.clone();
@@ -212,15 +229,10 @@ impl Store {
                 TabAction::CloseAll => data.close_all(now, &mut delta),
                 TabAction::ForgetAll => data.forget_all(&mut delta),
                 TabAction::ReopenLastClosed => reopened = data.reopen_last_closed(now, &mut delta),
-                TabAction::RestoreArchived { id, selecting } => {
-                    check_id(&id)?;
-                    if let Some(tab) = self.take_fetched(&id) {
-                        let restored = if selecting {
-                            data.restore_archived(tab, now, &mut delta)
-                        } else {
-                            data.restore_behind(tab, now, &mut delta)
-                        };
-                        if restored {
+                TabAction::RestoreArchived { .. } => {
+                    if let Some(tab) = restoring {
+                        let id = tab.id.clone();
+                        if data.restore_archived(tab, now, &mut delta) {
                             reopened.push(id);
                         }
                     }

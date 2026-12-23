@@ -190,8 +190,7 @@ internal class WebViewPage(
     private var lastCommittedUrl: String? = null
     internal val logins = com.ardia.logins.PageLogins(engine.appContext, isPrivate, committedUrl = { lastCommittedUrl }, tabId = id)
     private var failedUrl: String? = null
-    private var pageTitle = PageTitle(setup.title, setup.url)
-    private var lastCommitFailed = false
+    private var titledUrl: String? = setup.url.takeIf { setup.title.isNotBlank() }
     private var findQuery = ""
     private var lastTouchX = 0f
     private val pageTouched = MutableStateFlow(false)
@@ -1208,9 +1207,6 @@ internal class WebViewPage(
         val now = SystemClock.elapsedRealtime()
         val sinceLastCommit = now - lastCommitAt
         lastCommitAt = now
-        val retriesFailedPage = isReload && lastCommitFailed
-        lastCommitFailed = !ErrorPages.takesFromPage(failedUrl)
-        if (!retriesFailedPage) titleReceived(web, web.title)
         update { it.copy(url = url, canGoBack = web.canGoBack(), canGoForward = web.canGoForward()) }
         if (ErrorPages.takesFromPage(failedUrl)) {
             val committed = url
@@ -1276,11 +1272,11 @@ internal class WebViewPage(
 
     internal fun titleReceived(web: WebView, title: String?) {
         if (web !== webView || !ErrorPages.takesFromPage(failedUrl)) return
-        val address = lastCommittedUrl ?: web.url
-        val clean = cleanTitle(title, address)
+        val clean = cleanTitle(title, web.url)
         if (clean.isEmpty()) return
-        pageTitle = PageTitle(clean, address)
-        update { it }
+        titledUrl = web.url
+        if (clean == mutableState.value.title) return
+        update { it.copy(title = clean) }
     }
 
     internal fun iconReceived(web: WebView, icon: Bitmap?) {
@@ -1305,7 +1301,7 @@ internal class WebViewPage(
         update {
             it.copy(
                 failure = PageLoadFailure.Network(reason, token),
-                title = ErrorPages.titleOnFailure(pageTitle.at(url), pageTitle.url, url),
+                title = ErrorPages.titleOnFailure(it.title, titledUrl, url),
                 themeColor = null,
                 backgroundColor = null,
                 hasBottomBar = false,
@@ -1684,7 +1680,7 @@ internal class WebViewPage(
     }
 
     private inline fun update(transform: (PageState) -> PageState) = mutableState.update { previous ->
-        val changed = pageTitle.shownIn(transform(previous))
+        val changed = transform(previous)
         val next = if (previous.url != changed.url && previous.navigationGeneration == changed.navigationGeneration) changed.nextNavigation() else changed
         if (previous.isLoading && !next.isLoading) next.copy(loadCompletions = previous.loadCompletions + 1) else next
     }

@@ -408,8 +408,6 @@ class Browser(
         openSearch(origin)
     }
 
-    fun newTabLike(tab: Tab) = if (tab.isPrivate) newIncognitoTab() else newRegularTab()
-
     fun newIncognitoTab() {
         if (setIncognito(true)) newTab()
     }
@@ -576,7 +574,9 @@ class Browser(
     }
 
     fun restoreArchived(id: String) {
-        scope.launch { ArchiveRestore(store, archiveState, ::showTab).restore(id) }
+        store.apply(TabAction.RestoreArchived(id))
+        showTab(id)
+        archiveState.value = false
     }
 
     fun deleteArchived(ids: List<String>) {

@@ -25,7 +25,6 @@ pub mod bookmarks;
 pub mod db;
 pub mod downloads;
 pub mod error;
-mod fetched;
 pub mod hidden_elements;
 pub mod history;
 pub mod ids;
@@ -42,8 +41,6 @@ mod store_sites;
 mod store_tabs;
 pub mod tab_groups;
 pub mod tabs;
-#[cfg(feature = "wait-probe")]
-pub mod wait_probe;
 mod writer;
 
 use std::path::{Path, PathBuf};
@@ -115,7 +112,6 @@ pub enum TabAction {
     ReopenLastClosed,
     RestoreArchived {
         id: String,
-        selecting: bool,
     },
     DeleteArchived {
         ids: Vec<String>,
@@ -183,7 +179,6 @@ pub struct Store {
     revision: AtomicU64,
     next_visit_id: AtomicI64,
     commits: Mutex<navigation::Commits>,
-    fetched: Mutex<fetched::FetchedTabs>,
     listener: Listener,
 }
 
@@ -242,7 +237,6 @@ impl Store {
             revision: AtomicU64::new(1),
             next_visit_id: AtomicI64::new(max_visit_id),
             commits: Mutex::new(navigation::Commits::default()),
-            fetched: Mutex::default(),
             listener,
         })
     }
@@ -251,7 +245,7 @@ impl Store {
         f(&self.tabs.read())
     }
 
-    #[cfg(feature = "wait-probe")]
+    #[cfg(feature = "lock-probe")]
     #[must_use]
     pub fn tabs_are_locked(&self) -> bool {
         self.tabs.is_locked()

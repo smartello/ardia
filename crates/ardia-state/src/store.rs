@@ -893,7 +893,7 @@ struct SaveOutcome {
     downloads_written: Option<usize>,
     pin_backup: PinBackupOutcome,
     pin_backup_failed: bool,
-    session_saved: Option<SessionSaved>,
+    session_written: bool,
 }
 
 mod download_progress;
@@ -905,7 +905,7 @@ mod save;
 mod session_saves;
 use published::{Publication, Published};
 use retries::Retries;
-use save::{SessionSaved, save_dirty};
+use save::save_dirty;
 
 fn persist_loop(shared: &Shared, files: SessionFiles, pin_guard: PinGuard) {
     let ended = catch_unwind(AssertUnwindSafe(|| {
@@ -983,7 +983,7 @@ fn save_until_shutdown(shared: &Shared, mut files: SessionFiles, mut pin_guard: 
                 downloads_written: None,
                 pin_backup: PinBackupOutcome::None,
                 pin_backup_failed: false,
-                session_saved: None,
+                session_written: false,
             });
             *shared.last_error.lock() = outcome.error.clone();
             (outcome, progress)
@@ -994,7 +994,7 @@ fn save_until_shutdown(shared: &Shared, mut files: SessionFiles, mut pin_guard: 
                 downloads_written: None,
                 pin_backup: PinBackupOutcome::None,
                 pin_backup_failed: false,
-                session_saved: None,
+                session_written: false,
             };
             (outcome, 0)
         };
@@ -1024,7 +1024,7 @@ fn save_until_shutdown(shared: &Shared, mut files: SessionFiles, mut pin_guard: 
         if dirty.any() {
             queue.saves += 1;
         }
-        if outcome.session_saved == Some(SessionSaved::Written) {
+        if outcome.session_written {
             queue.session_writes += 1;
         }
         queue.flush_done = queue.flush_done.max(ticket);
@@ -1040,7 +1040,7 @@ fn save_until_shutdown(shared: &Shared, mut files: SessionFiles, mut pin_guard: 
         }
         let finished = stopping && (!queue.dirty.any() || outcome.failed.any());
         drop(queue);
-        shared.tell_session_waiters(!dirty.session || outcome.session_saved.is_some());
+        shared.tell_session_waiters(!outcome.failed.session);
         shared.saved.notify_all();
         if finished {
             return;
@@ -1075,7 +1075,7 @@ mod fence_tests {
         }
     }
 
-    pub(super) fn pause_next_daily_backup_in(dir: &Path) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+    fn pause_next_daily_backup_in(dir: &Path) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
         let key = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
         let (reached_tx, reached_rx) = mpsc::channel();
         let (resume_tx, resume_rx) = mpsc::channel();

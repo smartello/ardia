@@ -98,25 +98,6 @@ struct AdapterTests {
     await runtime.close()
   }
 
-  @Test("An archived tab comes back in one step and is the one shown")
-  func restoreAnArchivedTab() async throws {
-    let scratch = try Scratch()
-    defer { scratch.remove() }
-    let (runtime, _) = await scratch.openRuntime()
-    let model = AppModel(core: runtime)
-    let source = LiveDeckSource(runtime: runtime, model: model, tabsInUse: { [] })
-    try runtime.apply(.open(url: "https://archived.example/", isPrivate: false, fromAnotherApp: false), nowMs: 1)
-    try runtime.apply(.open(url: "https://shown.example/", isPrivate: false, fromAnotherApp: false), nowMs: 2)
-    model.refreshTabs()
-    let archived = try #require(source.snapshot.tabs.first { $0.url == "https://archived.example/" })
-    #expect(source.perform(.close(ids: [archived.id])))
-    #expect(!source.snapshot.tabs.contains { $0.id == archived.id })
-    #expect(source.restoreClosed(id: archived.id))
-    #expect(model.tabs.selectedId == archived.id)
-    #expect(source.snapshot.tabs.count == 2)
-    await runtime.close()
-  }
-
   @Test("Keyboard undo of a close across Spaces opens the selected tab in the Space the deck shows")
   func keyboardUndoAcrossSpaces() async throws {
     let scratch = try Scratch()
@@ -313,12 +294,12 @@ struct AdapterTests {
     #expect(throws: (any Error).self) { try store.setAside(file: .journal, reason: "../bad") }
 
     let pairings = SyncPairingStore(directory: scratch.root.appending(path: "pairing"))
-    #expect(try pairings.load() == nil)
+    #expect(pairings.load() == nil)
     let pairing = SyncPairing(deviceId: "dev-1", deviceName: "Phone", folderBookmark: Data([9]), folderName: "Ardia", folderIdentity: "abc")
     try pairings.save(pairing)
-    #expect(try pairings.load() == pairing)
+    #expect(pairings.load() == pairing)
     pairings.remove()
-    #expect(try pairings.load() == nil)
+    #expect(pairings.load() == nil)
   }
 
   @Test("Private downloads stay out of the store and regular library yet remain previewable, retryable and removable in Incognito until it ends")

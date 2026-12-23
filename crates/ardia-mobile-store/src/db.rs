@@ -109,8 +109,6 @@ impl Database {
         check: bool,
         on_error: Arc<dyn Fn(&StoreError) + Send + Sync>,
     ) -> StoreResult<Self> {
-        #[cfg(feature = "wait-probe")]
-        crate::wait_probe::waiting_for("the database to open");
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -137,8 +135,6 @@ impl Database {
     }
 
     pub fn read<T>(&self, work: impl FnOnce(&Connection) -> StoreResult<T>) -> StoreResult<T> {
-        #[cfg(feature = "wait-probe")]
-        crate::wait_probe::waiting_for("a database read");
         if self.writer.is_closed() {
             return Err(StoreError::Closed);
         }

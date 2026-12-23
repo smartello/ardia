@@ -130,6 +130,8 @@ data class PageBarModel(
     val isPrivate: Boolean,
     val insecure: Boolean,
     val tabCount: Int,
+    val canGoBack: Boolean,
+    val canGoForward: Boolean,
     val progress: Float,
     val loading: Boolean,
 )
@@ -145,6 +147,8 @@ fun PageBar(
     onCloseTab: () -> Unit,
     onAddress: () -> Unit,
     onMenu: () -> Unit,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
     onStep: (Int) -> Unit,
     onSwipeUp: () -> Unit,
     pager: TabSwipeController? = null,
@@ -273,12 +277,10 @@ fun PageBar(
                 BarIconButton(ArdiaSymbols.ellipsis, "Page Menu", onMenu, size = Bar.fieldIcon, modifier = Modifier.rotate(90f), width = 40.dp)
             }
         }
-        BarIconButton(
-            ArdiaSymbols.plus,
-            if (model.isPrivate) "New Incognito Tab" else "New Tab",
-            onNewTab,
-            modifier = LocalBarLook.current.plusTint?.let { Modifier.background(it, CircleShape) } ?: Modifier,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BarIconButton(ArdiaSymbols.chevronLeft, "Back", onBack, enabled = model.canGoBack, width = if (model.canGoForward) 40.dp else Bar.touchTarget)
+            if (model.canGoForward) BarIconButton(ArdiaSymbols.chevronRight, "Forward", onForward, width = 40.dp)
+        }
     }
 }
 

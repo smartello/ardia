@@ -123,7 +123,6 @@ pub enum TabAction {
     ReopenLastClosed,
     RestoreArchived {
         id: String,
-        selecting: bool,
     },
     DeleteArchived {
         ids: Vec<String>,

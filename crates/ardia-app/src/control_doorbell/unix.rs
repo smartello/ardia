@@ -12,7 +12,7 @@ impl AppCoordinator {
         connection: u64,
         stream: &Stream,
         stop: &AtomicBool,
-    ) -> Result<Grant, Option<Refused>> {
+    ) -> Result<Grant, Option<Outcome>> {
         use std::os::fd::AsRawFd;
         let policy = self.control_policy();
         let gate = self.control_gate();
@@ -53,7 +53,7 @@ impl AppCoordinator {
             }
             _ if !self.program_control_on() => {
                 platform::refused();
-                return Err(Some(Outcome::Off.into()));
+                return Err(Some(Outcome::Off));
             }
             Verdict::Approved(key) => {
                 let carried_over = peer.approval_key().as_ref() != Some(&key);
@@ -85,7 +85,7 @@ impl AppCoordinator {
             let mut state = gate.state.lock();
             if !self.program_control_on() {
                 ardia_telemetry::counts::count("cli_socket_admissions_after_off");
-                return Err(Some(Outcome::Off.into()));
+                return Err(Some(Outcome::Off));
             }
             let ring = state.doorbell.ring(connection, &peer, key, token, now);
             if !matches!(ring, Ring::Refused(_)) {
@@ -97,7 +97,7 @@ impl AppCoordinator {
             ring
         };
         match ring {
-            Ring::Refused(outcome) => return Err(Some(Refused::hearing(outcome, &peer))),
+            Ring::Refused(outcome) => return Err(Some(outcome)),
             Ring::Joined(_) => {}
             Ring::Asked(question) => self.post(move |me| {
                 let steps = me
@@ -112,11 +112,9 @@ impl AppCoordinator {
         loop {
             match admitted.recv_timeout(TICK) {
                 Ok(Admission::Open(grant)) => return Ok(grant),
-                Ok(Admission::Refused(outcome)) => {
-                    return Err(Some(Refused::hearing(outcome, &peer)));
-                }
+                Ok(Admission::Refused(outcome)) => return Err(Some(outcome)),
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    return Err(Some(Outcome::Left.into()));
+                    return Err(Some(Outcome::Left));
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             }
@@ -127,7 +125,7 @@ impl AppCoordinator {
                 state.doorbell.leave(connection);
                 drop(state);
                 self.control_check(&gate, &*peers);
-                return Err(Some(Outcome::Stopped.into()));
+                return Err(Some(Outcome::Stopped));
             }
             self.control_check(&gate, &*peers);
         }
@@ -149,9 +147,9 @@ impl AppCoordinator {
         connection: u64,
         grant: Grant,
         stream: &Stream,
-    ) -> Result<Grant, Option<Refused>> {
+    ) -> Result<Grant, Option<Outcome>> {
         let peer = PeerHandle::capture(stream).map_err(|_| None)?;
         self.register_live(gate, connection, grant, peer)
-            .map_err(|outcome| Some(outcome.into()))
+            .map_err(Some)
     }
 }

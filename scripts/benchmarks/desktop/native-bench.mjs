@@ -1247,15 +1247,6 @@ async function nextFrames(app, target) {
   return Number.isFinite(r?.result?.value) ? r.result.value : NaN;
 }
 
-async function pageAfterSwipe(app, marker, kept, at) {
-  if (kept) {
-    const framed = await nextFrames(app, kept);
-    const page = await app.cdp.state(kept);
-    if (page) return swipeLatency(page, at, framed);
-  }
-  return swipeLatency(await app.pageState(marker, SWIPE_PAINT_TIMEOUT_MS, (s) => Number.isFinite(swipeLatency(s, at).ms)), at);
-}
-
 async function timedSwipe(app, step, dx) {
   const marker = coldActiveMarker(step.to);
   const kept = await app.cdp.find(marker);
@@ -1263,7 +1254,13 @@ async function timedSwipe(app, step, dx) {
   await gpuiOps.swipeSidebar(app.ctl, step.forward ? dx : -dx);
   if (!(await landedOn(app, coldProfileId(step.to), 3000)))
     return { from: step.from, to: step.to, ms: NaN, loaded: null, via: null, landed: false, on: coldProfileIndex(await gpuiOps.windowProfile(app.ctl), +opt["profile-count"]) };
-  return { from: step.from, to: step.to, ...(await pageAfterSwipe(app, marker, kept, at)), landed: true, on: step.to };
+  if (kept) {
+    const framed = await nextFrames(app, kept);
+    const page = await app.cdp.state(kept);
+    if (page) return { from: step.from, to: step.to, ...swipeLatency(page, at, framed), landed: true, on: step.to };
+  }
+  const page = await app.pageState(marker, SWIPE_PAINT_TIMEOUT_MS, (s) => Number.isFinite(swipeLatency(s, at).ms));
+  return { from: step.from, to: step.to, ...swipeLatency(page, at), landed: true, on: step.to };
 }
 
 async function coldProfilesRun(side, i) {
@@ -1294,7 +1291,7 @@ async function coldProfilesRun(side, i) {
 
 const SESSION_PARTS = ["idle", "memory", "switch", "newtab", "newwindow"];
 
-const QUICK = { switches: 8, swipes: 6, pageSwipes: 4, windows: 4, swipeWindowMs: 700 };
+const QUICK = { switches: 8, swipes: 6, windows: 4, swipeWindowMs: 700 };
 
 async function readTurns(app) {
   const file = join(app.dataDir, "bench-turns.txt");
@@ -1310,7 +1307,7 @@ async function readTurns(app) {
   throw new Error("the app didn't write its run-loop turns (is acmark loaded with AC_BENCH_TURNS?)");
 }
 
-async function profileSwipes(app, count, marker) {
+async function profileSwipes(app, count) {
   const swipes = [];
   for (let k = 0; k < count; k++) {
     const from = await gpuiOps.windowProfile(app.ctl);
@@ -1324,24 +1321,7 @@ async function profileSwipes(app, count, marker) {
   const completed = swipes.filter((w) => w.switched);
   const inSwipes = turns.filter(([start]) => completed.some((w) => start >= w.at && start < w.at + QUICK.swipeWindowMs)).map(([, ms]) => ms);
   const { displayHz } = JSON.parse(acperf("display").out);
-  const [first] = swipes;
-  const unopened = first.switched ? swipeLatency(await app.pageState(WORK_PAGE, SWIPE_PAINT_TIMEOUT_MS, (s) => Number.isFinite(s.fcp)), first.at).ms : NaN;
-  const opened = [];
-  for (let k = 0; k < QUICK.pageSwipes; k++) opened.push(await swipeToPage(app, marker, (count + k) % 2 ? 300 : -300));
-  return { ...swipeStats(inSwipes, completed.length * QUICK.swipeWindowMs, displayHz), switched: completed.length, swipes: swipes.length, unopened, opened };
-}
-
-const WORK_PAGE = "id=work";
-
-async function swipeToPage(app, marker, dx) {
-  const to = (await gpuiOps.windowProfile(app.ctl)) === "work" ? { profile: "default", marker } : { profile: "work", marker: WORK_PAGE };
-  const kept = await app.cdp.find(to.marker);
-  const at = Date.now();
-  await gpuiOps.swipeSidebar(app.ctl, dx);
-  const landed = await landedOn(app, to.profile, 3000);
-  const ms = landed ? (await pageAfterSwipe(app, to.marker, kept, at)).ms : NaN;
-  await sleep(SWIPE_SETTLE_MS);
-  return ms;
+  return { ...swipeStats(inSwipes, completed.length * QUICK.swipeWindowMs, displayHz), switched: completed.length, swipes: swipes.length };
 }
 
 const ENERGY_TABS = 3;
@@ -1429,10 +1409,9 @@ async function quickRun(side, i) {
     await openTabs(app, 1, 10);
     await sleep(3000);
     const tabs = (await tabIds(app)).filter(([, url]) => url.includes("/static?id=t"));
-    let marker = null;
     for (let k = 0; k < QUICK.switches; k++) {
       const [id, url] = tabs[(k * 7 + 3) % tabs.length];
-      marker = url.match(/id=(t\d+)/)[1];
+      const marker = url.match(/id=(t\d+)/)[1];
       const target = await app.cdp.find(`id=${marker}`);
       const before = (await app.cdp.state(target))?.shown?.length ?? 0;
       const at = await ops.switchTo(app, id);
@@ -1440,7 +1419,7 @@ async function quickRun(side, i) {
       r.tabSwitch.push(shown ? shown[1] - at : NaN);
       await sleep(300);
     }
-    r.swipe = await profileSwipes(app, QUICK.swipes, `id=${marker}`);
+    r.swipe = await profileSwipes(app, QUICK.swipes);
     for (let k = 0; k < QUICK.windows; k++) r.newWindow.push(await newWindow(app, `w${k}`));
   } finally {
     await app.done();

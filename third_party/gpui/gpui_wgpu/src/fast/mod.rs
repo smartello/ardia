@@ -19,7 +19,6 @@ pub(crate) mod dynamic_textures;
 pub(crate) mod emoji_fonts;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod error_scopes;
-pub mod font_weights;
 pub(crate) mod frame;
 pub(crate) mod globals;
 pub(crate) mod layers;

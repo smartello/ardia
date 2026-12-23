@@ -194,7 +194,7 @@
       "windows": "tracked:#8567",
       "linux": "tracked:#8567",
       "iphone": "implemented",
-      "android": "tracked:#13902"
+      "android": "tracked:#11988"
     },
     "plugin-host-contract": {
       "title": "Platform-agnostic plugin host capabilities and command contract",
@@ -359,7 +359,7 @@
       "windows": "tracked:#8567",
       "linux": "tracked:#8567",
       "iphone": "implemented",
-      "android": "tracked:#13902",
+      "android": "tracked:#11988",
       "mobileKey": "media.autoPictureInPicture"
     },
     "balancedTopApps": {
@@ -638,7 +638,7 @@
       "macos": "implemented",
       "windows": "tracked:#8163",
       "linux": "tracked:#8164",
-      "iphone": "tracked:#11177",
+      "iphone": "implemented",
       "android": "implemented",
       "mobileKey": "settings.barMatchesPage"
     },
@@ -682,7 +682,7 @@
       "macos": "implemented",
       "windows": "not-applicable:liquid-glass-is-an-apple-material",
       "linux": "not-applicable:liquid-glass-is-an-apple-material",
-      "iphone": "tracked:#11177",
+      "iphone": "implemented",
       "android": "desktop-only:liquid-glass-apple-only",
       "mobileKey": "settings.barTint"
     },
@@ -690,7 +690,7 @@
       "macos": "implemented",
       "windows": "tracked:#13138",
       "linux": "tracked:#13138",
-      "iphone": "tracked:#13266",
+      "iphone": "implemented",
       "android": "implemented",
       "mobileKey": "settings.collapseBottomBar",
       "needs": [
@@ -708,7 +708,7 @@
       "macos": "implemented",
       "windows": "not-applicable:liquid-glass-is-an-apple-material",
       "linux": "not-applicable:liquid-glass-is-an-apple-material",
-      "iphone": "tracked:#11177",
+      "iphone": "implemented",
       "android": "implemented",
       "mobileKey": "settings.interfaceStyle"
     },
@@ -748,13 +748,6 @@
       "android": "desktop-only:desktop-little-ardia"
     },
     "littleArdiaSize": {
-      "macos": "implemented",
-      "windows": "implemented",
-      "linux": "implemented",
-      "iphone": "desktop-only:desktop-little-ardia",
-      "android": "desktop-only:desktop-little-ardia"
-    },
-    "littleArdiaStaysOnTop": {
       "macos": "implemented",
       "windows": "implemented",
       "linux": "implemented",
@@ -1054,8 +1047,8 @@
       "macos": "implemented",
       "windows": "tracked:#8567",
       "linux": "implemented",
-      "iphone": "desktop-only:phones-pause-a-closed-picture-in-picture",
-      "android": "desktop-only:phones-pause-a-closed-picture-in-picture",
+      "iphone": "tracked:#11988",
+      "android": "tracked:#11988",
       "needs": [
         "op:engine.setPictureInPictureClosePausesVideo"
       ]
@@ -2125,7 +2118,7 @@
       "windows": "implemented",
       "linux": "implemented",
       "iphone": "implemented",
-      "android": "implemented"
+      "android": "tracked:#11988"
     },
     "printWithSystemDialog": {
       "macos": "implemented",

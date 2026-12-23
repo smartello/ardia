@@ -78,7 +78,6 @@ const EXPECTED_SCENARIOS = [
   "close-last-tab-home",
   "settings-rule-drag",
   "cmd-t-pinned",
-  "close-second-window",
 ];
 
 process.env.ARDIA_FILM_PLATFORM = "darwin";

@@ -5,7 +5,7 @@ pub(crate) const STALL_FLOOR: Duration = Duration::from_millis(250);
 pub(crate) const RECOVERY_GAP: Duration = Duration::from_secs(2);
 pub(crate) const FIRST_RETRY_GAP: Duration = Duration::from_millis(250);
 
-pub fn threshold(refresh_interval: Option<Duration>) -> Duration {
+pub(crate) fn threshold(refresh_interval: Option<Duration>) -> Duration {
     refresh_interval
         .map_or(STALL_FLOOR, |interval| interval * STALL_FRAMES)
         .max(STALL_FLOOR)
@@ -18,20 +18,25 @@ pub(crate) fn retry_gap(failures: u32) -> Duration {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Decision {
+pub(crate) enum Decision {
     Nothing,
     Restart,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct FrameStall {
+pub(crate) struct FrameStall {
     watching: Option<(u64, Instant)>,
     next_try: Option<Instant>,
     failures: u32,
 }
 
 impl FrameStall {
-    pub fn decide(&mut self, owed: Option<u64>, now: Instant, threshold: Duration) -> Decision {
+    pub(crate) fn decide(
+        &mut self,
+        owed: Option<u64>,
+        now: Instant,
+        threshold: Duration,
+    ) -> Decision {
         let Some(marker) = owed else {
             self.watching = None;
             self.presented();
@@ -61,7 +66,7 @@ impl FrameStall {
         }
     }
 
-    pub fn restarted(&mut self, succeeded: bool, now: Instant) {
+    pub(crate) fn restarted(&mut self, succeeded: bool, now: Instant) {
         let wait = if succeeded {
             self.failures = 0;
             RECOVERY_GAP

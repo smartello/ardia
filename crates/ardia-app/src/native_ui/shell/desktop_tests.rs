@@ -194,18 +194,7 @@ mod unix {
                     .await
                     .is_none()
             );
-            let closed = futures_lite::future::or(
-                async {
-                    connection.closed().await;
-                    true
-                },
-                async {
-                    let limit = std::time::Duration::from_secs(30);
-                    let _ = crate::counted::sleep_under("portal-closed", limit).await;
-                    false
-                },
-            );
-            assert!(closed.await, "giving up left the connection open");
+            assert!(connection.is_closed());
         });
     }
 
